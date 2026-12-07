@@ -1,15 +1,13 @@
 import subprocess
 import uuid
 
-DEFAULT_IMAGE = "python:3.12-slim"
+DEFAULT_IMAGE = "harness-sandbox:latest"
+
 
 def create_sandbox(image: str = DEFAULT_IMAGE) -> str:
-    """ 
-    Starts an isolated container that idles until we exec into it. Returns the container name.
-    """
-
-    name = f"agent-{uuid.uuid4().hex[:8]}"
-    subprocess.run(
+    """Start an isolated container, init a git baseline, return its name."""
+    name = "agent-" + uuid.uuid4().hex[:8]
+    result = subprocess.run(
         [
             "docker", "run", "-d",
             "--name", name,
@@ -19,17 +17,20 @@ def create_sandbox(image: str = DEFAULT_IMAGE) -> str:
             image,
             "sleep", "infinity",
         ],
-        check=True,
         capture_output=True,
         text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"docker run failed: {result.stderr}")
+
+    # Baseline commit so we can diff the agent's changes later.
+    subprocess.run(
+        ["docker", "exec", "-w", "/workspace", name, "bash", "-c",
+         "git init -q && git commit -q --allow-empty -m base"],
+        capture_output=True, text=True, check=True,
     )
     return name
 
+
 def destroy_sandbox(name: str) -> None:
-    subprocess.run(
-        [
-            "docker", "rm", "-f", name,
-        ],
-        capture_output=True,
-        text=True,
-    )
+    subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True)
