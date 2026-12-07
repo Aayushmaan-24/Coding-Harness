@@ -57,3 +57,44 @@ def create_run(req : RunRequest):
     return {
         "run_id" : run_id
     }
+
+@router.get("/runs/{run_id}")
+def get_run(run_id : str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, 'run not found')
+    return {
+        "id" : run_id,
+        "tasks" : run['task'],
+        "finished" : run['finished'],
+        "event_count" : len(run['events']) 
+    }
+
+@router.get("/runs/{run_id}/patch")
+def get_patch(run_id : str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, 'run not found')
+    return {
+        "finished" : run['finished'],
+        "patch" : run['patch'], 
+    }
+
+@router.get('runs/{run_id}/events')
+async def stream_events(run_id: str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, 'run not found')
+    
+    async def gen():
+        i = 0
+        while True:
+            finished = run['finished']
+            while i < len(run['events']):
+                yield f"data: {json.dumps(run['events'][i])}\n\n"
+                i += 1
+            if finished:
+                break
+            await asyncio.sleep(0.2)
+    
+    return StreamingResponse(gen(), media_type='text/event-stream')
