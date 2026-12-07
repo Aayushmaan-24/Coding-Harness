@@ -10,7 +10,7 @@ def _clip(text: str) -> str:
 
 class SandboxExecutor:
 
-    def __init__(self, conatiner: str):
+    def __init__(self, container: str):
         self.container = container
 
     def run(self, command: str, timeout: int = 60) -> dict:
