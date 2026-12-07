@@ -1,5 +1,5 @@
 import json
-from backend.harness.llm_client import LLMCLient
+from backend.harness.llm_client import LLMClient
 from backend.harness.tools import TOOLS
 from backend.harness.execute_tools import execute_tool
 from backend.sandbox.sandbox_executor import SandboxExecutor
@@ -9,8 +9,8 @@ Your workspace is /workspace. Use the tools to inspect files, write code, run it
 Work step by step. Always run your code to verify it works before finishing.
 When the task is complete, reply with a short summary and do not call any more tools."""
 
-def run_agent(task : str, executor: SandboxExecutor, llm: LLMClient, max_steps: int = 15, on_event = None) -> str:
-    emit = on_event or lambda(e: None)
+def run_agent(task : str, executor: SandboxExecutor, llm: LLMClient, max_step: int = 15, on_event = None) -> str:
+    emit = on_event or (lambda e: None)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": task},
