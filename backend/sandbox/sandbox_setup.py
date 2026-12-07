@@ -8,7 +8,7 @@ def create_sandbox(image: str = DEFAULT_IMAGE) -> str:
     Starts an isolated container that idles until we exec into it. Returns the container name.
     """
 
-    name = f"agent - {uuid.uuid4().hex[:8]}"
+    name = f"agent-{uuid.uuid4().hex[:8]}"
     subprocess.run(
         [
             "docker", "run", "-d",
