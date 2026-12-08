@@ -19,7 +19,7 @@ def run_agent(task : str, executor: SandboxExecutor, llm: LLMClient, max_step: i
 
     for step in range(1, max_step+1):
         msg = llm.chat(messages, tools = TOOLS)
-        if msg.content:
+        if msg.content and msg.tool_calls:
             emit({"type": "thought", "step": step, "text": msg.content})
         
         # No tool calls -> the agent considers the task finished.
@@ -56,5 +56,5 @@ def run_agent(task : str, executor: SandboxExecutor, llm: LLMClient, max_step: i
                 "content" : result,
             })
 
-    emit({"type": "error", "message": f"Stopped after {max_steps} steps"})
+    emit({"type": "error", "message": f"Stopped after {max_step} steps"})
     return "Stopped: step limit reached."
