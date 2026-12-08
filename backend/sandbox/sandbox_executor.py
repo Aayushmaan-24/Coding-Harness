@@ -61,11 +61,9 @@ class SandboxExecutor:
         return self.run(f'ls -la "{path}"')
 
     def get_patch(self) -> str:
-        """Everything the agent changed since the baseline, as a git diff."""
         p = subprocess.run(
-            ["docker", "exec", "-w", "/workflow", self.container, "bash", "-c",
-            "git add -A && git diff --cached HEAD"],
-            capture_output=True,
-            text=True,
+            ["docker", "exec", "-w", "/workspace", self.container, "bash", "-c",
+             "git add -A && git diff --cached HEAD"],
+            capture_output=True, text=True,
         )
         return p.stdout
