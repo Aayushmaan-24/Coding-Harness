@@ -1,10 +1,13 @@
 import asyncio
-import threading
 import json
+import threading
 import uuid
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+from backend.db import database as db
 from backend.harness.agent_loop import run_agent
 from backend.harness.llm_client import LLMClient
 from backend.sandbox.sandbox_setup import create_sandbox, destroy_sandbox
@@ -12,81 +15,71 @@ from backend.sandbox.sandbox_executor import SandboxExecutor
 
 router = APIRouter()
 
-RUNS : dict[str, dict] = {}
 
 class RunRequest(BaseModel):
     task: str
 
-def _worker(run: dict) -> None:
-    events = run['events']
-    name = None
 
+def _worker(run_id: str, task: str) -> None:
+    def emit(event: dict) -> None:
+        db.add_event(run_id, event)
+
+    name = None
+    status = "error"
+    patch = ""
     try:
         name = create_sandbox()
         executor = SandboxExecutor(name)
-        run_agent(run['task'], executor, LLMClient(), on_event=events.append)
-        run['patch'] = executor.get_patch()
-        events.append({
-            "type" : "patch",
-            "patch" : run["patch"],
-        })
-
+        run_agent(task, executor, LLMClient(), on_event=emit)
+        patch = executor.get_patch()
+        emit({"type": "patch", "patch": patch})
+        status = "done"
     except Exception as e:
-        events.append({
-            "type" : "error",
-            "message" : str(e),
-        })
-    
+        emit({"type": "error", "message": str(e)})
     finally:
         if name:
             destroy_sandbox(name)
-        run['finished'] = True
+        db.finish_run(run_id, status, patch)
+
 
 @router.post("/runs")
 def create_run(req: RunRequest):
     run_id = uuid.uuid4().hex[:8]
-    run = {"id": run_id, "task": req.task, "events": [], "patch": "", "finished": False}
-    RUNS[run_id] = run
-    threading.Thread(target=_worker, args=(run,), daemon=True).start()
+    db.create_run(run_id, req.task)
+    threading.Thread(target=_worker, args=(run_id, req.task), daemon=True).start()
     return {"run_id": run_id}
 
+
 @router.get("/runs/{run_id}")
-def get_run(run_id : str):
-    run = RUNS.get(run_id)
+def get_run(run_id: str):
+    run = db.get_run(run_id)
     if not run:
-        raise HTTPException(404, 'run not found')
-    return {
-        "id" : run_id,
-        "tasks" : run['task'],
-        "finished" : run['finished'],
-        "event_count" : len(run['events']) 
-    }
+        raise HTTPException(404, "run not found")
+    return {"id": run["id"], "task": run["task"], "status": run["status"]}
+
 
 @router.get("/runs/{run_id}/patch")
-def get_patch(run_id : str):
-    run = RUNS.get(run_id)
+def get_patch(run_id: str):
+    run = db.get_run(run_id)
     if not run:
-        raise HTTPException(404, 'run not found')
-    return {
-        "finished" : run['finished'],
-        "patch" : run['patch'], 
-    }
+        raise HTTPException(404, "run not found")
+    return {"status": run["status"], "patch": run["patch"]}
 
-@router.get('/runs/{run_id}/events')
+
+@router.get("/runs/{run_id}/events")
 async def stream_events(run_id: str):
-    run = RUNS.get(run_id)
-    if not run:
-        raise HTTPException(404, 'run not found')
-    
+    if not db.get_run(run_id):
+        raise HTTPException(404, "run not found")
+
     async def gen():
-        i = 0
+        next_seq = 0
         while True:
-            finished = run['finished']
-            while i < len(run['events']):
-                yield f"data: {json.dumps(run['events'][i])}\n\n"
-                i += 1
+            finished = db.get_run(run_id)["status"] != "running"  # read BEFORE draining
+            for seq, event in db.get_events(run_id, next_seq):
+                yield f"data: {json.dumps(event)}\n\n"
+                next_seq = seq + 1
             if finished:
                 break
-            await asyncio.sleep(0.2)
-    
-    return StreamingResponse(gen(), media_type='text/event-stream')
+            await asyncio.sleep(0.3)
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
