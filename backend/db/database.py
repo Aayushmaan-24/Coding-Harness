@@ -40,3 +40,31 @@ def create_run(run_id: str, task: str) -> None:
             (run_id, task, time.time()),
         )
 
+def add_event(run_id: str, event: dict) -> None:
+    with _conn() as c:
+        c.execute(
+            "INSERT INTO events (run_id, seq, payload) VALUES 
+            (?, (SELECT COALESCE(MAX(seq), -1) + 1 FROM events WHERE run_id = ?), ?)",
+            (run_id, run_id, json.dumps(event)),
+        )
+
+def get_events(run_id: str, from_seq: int = 0) -> list[tuple[int, dict]]:
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT seq, payload FROM events WHERE run_id = ? AND seq >= ? ORDER BY seq",
+            (run_id, from_seq),
+        ).fetchall()
+    return [(r["seq"], json.loads(r["payload"])) for r in rows]
+
+def finish_run(run_id: str, status: str, patch: str="") -> None:
+    with _conn() as c:
+        c.execute(
+            "UPDATE runs SET status = ?, patch = ?, finished_at = ? WHERE id = ?",
+            (status, patch, time.time(), run_id),
+        )
+
+
+def get_run(run_id: str) -> dict | None:
+    with _conn() as c:
+        row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    return dict(row) if row else None
