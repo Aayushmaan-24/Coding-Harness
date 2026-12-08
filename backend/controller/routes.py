@@ -43,20 +43,12 @@ def _worker(run: dict) -> None:
         run['finished'] = True
 
 @router.post("/runs")
-def create_run(req : RunRequest):
+def create_run(req: RunRequest):
     run_id = uuid.uuid4().hex[:8]
-    run = {
-        "id" : run_id,
-        "task" : run.task,
-        "events" : [],
-        "patch" : "",
-        "finished" : False,
-    }
-    RUNS['run_id'] = run
-    threading.Thread(target=_worker, args=(run, ), daemon=True).start()
-    return {
-        "run_id" : run_id
-    }
+    run = {"id": run_id, "task": req.task, "events": [], "patch": "", "finished": False}
+    RUNS[run_id] = run
+    threading.Thread(target=_worker, args=(run,), daemon=True).start()
+    return {"run_id": run_id}
 
 @router.get("/runs/{run_id}")
 def get_run(run_id : str):
@@ -80,7 +72,7 @@ def get_patch(run_id : str):
         "patch" : run['patch'], 
     }
 
-@router.get('runs/{run_id}/events')
+@router.get('/runs/{run_id}/events')
 async def stream_events(run_id: str):
     run = RUNS.get(run_id)
     if not run:
