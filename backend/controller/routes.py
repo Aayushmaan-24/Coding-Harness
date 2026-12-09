@@ -2,6 +2,9 @@ import asyncio
 import json
 import threading
 import uuid
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -14,6 +17,7 @@ from backend.sandbox.sandbox_setup import create_sandbox, destroy_sandbox
 from backend.sandbox.sandbox_executor import SandboxExecutor
 
 router = APIRouter()
+POOL = ThreadPoolExecutor(max_workers=int(os.getenv("MAX_CONCURRENT_RUNS", "4")))
 
 
 class RunRequest(BaseModel):
@@ -28,7 +32,9 @@ def _worker(run_id: str, task: str) -> None:
     status = "error"
     patch = ""
     try:
+        t0 = time.time()
         name = create_sandbox()
+        emit({"type": "sandbox_ready", "seconds": round(time.time() - t0, 2)})
         executor = SandboxExecutor(name)
         run_agent(task, executor, LLMClient(), on_event=emit)
         patch = executor.get_patch()
@@ -46,7 +52,7 @@ def _worker(run_id: str, task: str) -> None:
 def create_run(req: RunRequest):
     run_id = uuid.uuid4().hex[:8]
     db.create_run(run_id, req.task)
-    threading.Thread(target=_worker, args=(run_id, req.task), daemon=True).start()
+    POOL.submit(_worker, run_id, req.task)
     return {"run_id": run_id}
 
 
