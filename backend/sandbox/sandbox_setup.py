@@ -34,3 +34,12 @@ def create_sandbox(image: str = DEFAULT_IMAGE) -> str:
 
 def destroy_sandbox(name: str) -> None:
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True)
+
+def cleanup_stale() -> None:
+    """Remove leftover agent containers from crashed or killed runs."""
+    ids = subprocess.run(
+        ["docker", "ps", "-aq", "--filter", "name=agent-"],
+        capture_output=True, text=True,
+    ).stdout.split()
+    if ids:
+        subprocess.run(["docker", "rm", "-f", *ids], capture_output=True, text=True)
