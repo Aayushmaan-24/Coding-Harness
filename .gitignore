@@ -1,3 +1,6 @@
 .venv/
 .env
 __pycache__/
+harness.db*
+frontend/node_modules/
+frontend/dist/
