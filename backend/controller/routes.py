@@ -22,9 +22,10 @@ POOL = ThreadPoolExecutor(max_workers=int(os.getenv("MAX_CONCURRENT_RUNS", "4"))
 
 class RunRequest(BaseModel):
     task: str
+    repo_url : str | None = None
 
 
-def _worker(run_id: str, task: str) -> None:
+def _worker(run_id: str, task: str, repo_url: str | None = None) -> None:
     def emit(event: dict) -> None:
         db.add_event(run_id, event)
 
@@ -33,7 +34,7 @@ def _worker(run_id: str, task: str) -> None:
     patch = ""
     try:
         t0 = time.time()
-        name = create_sandbox()
+        name = create_sandbox(repo_url=repo_url)
         emit({"type": "sandbox_ready", "seconds": round(time.time() - t0, 2)})
         executor = SandboxExecutor(name)
         run_agent(task, executor, LLMClient(), on_event=emit)
@@ -52,7 +53,7 @@ def _worker(run_id: str, task: str) -> None:
 def create_run(req: RunRequest):
     run_id = uuid.uuid4().hex[:8]
     db.create_run(run_id, req.task)
-    POOL.submit(_worker, run_id, req.task)
+    POOL.submit(_worker, run_id, req.task, req.repo_url)
     return {"run_id": run_id}
 
 
