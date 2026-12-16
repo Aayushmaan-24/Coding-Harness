@@ -103,3 +103,17 @@ details[open] > summary .chev { transform: rotate(90deg); }
 }
 .send:disabled { background: #555; color: #999; cursor: default; }
 .hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+.badge {
+  display: inline-block; font-size: 11px; font-family: var(--mono); color: #e6e6e6;
+  border-radius: 4px; padding: 1px 7px; margin-right: 8px;
+}
+.t-plan { font-size: 14px; display: grid; gap: 4px; }
+.t-plan small { color: var(--muted); margin-left: 6px; }
+.t-merge.bad { color: #fca5a5; }
+.t-merge.good { color: #86efac; }
+.mode {
+  background: transparent; color: var(--muted); border: 1px solid var(--border);
+  border-radius: 16px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px;
+  flex-shrink: 0; margin-bottom: 1px;
+}
+.mode.on { color: #34d399; border-color: #34d399; background: rgba(52, 211, 153, 0.1); }
