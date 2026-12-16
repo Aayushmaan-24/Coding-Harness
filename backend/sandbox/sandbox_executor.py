@@ -67,3 +67,9 @@ class SandboxExecutor:
             capture_output=True, text=True,
         )
         return p.stdout
+
+    def apply_patch(self, patch: str) -> dict:
+        w = self.write_file("/tmp/agent.patch", patch)
+        if w["exit_code"] != 0:
+            return w
+        return self.run("git apply --whitespace=nowarn /tmp/agent.patch")
