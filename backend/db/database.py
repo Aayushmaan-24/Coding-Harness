@@ -2,6 +2,9 @@ import json
 import sqlite3
 import time
 from pathlib import Path
+import threading
+
+_write_lock = threading.Lock()
 
 DB_PATH = Path(__file__).resolve().parents[2] / "harness.db"
 
