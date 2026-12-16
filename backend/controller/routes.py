@@ -1,15 +1,15 @@
 import asyncio
 import json
-import threading
-import uuid
 import os
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from backend.brain.orchestrator import run_orchestrated
 from backend.db import database as db
 from backend.harness.agent_loop import run_agent
 from backend.harness.llm_client import LLMClient
@@ -17,15 +17,17 @@ from backend.sandbox.sandbox_setup import create_sandbox, destroy_sandbox
 from backend.sandbox.sandbox_executor import SandboxExecutor
 
 router = APIRouter()
+
 POOL = ThreadPoolExecutor(max_workers=int(os.getenv("MAX_CONCURRENT_RUNS", "4")))
 
 
 class RunRequest(BaseModel):
     task: str
-    repo_url : str | None = None
+    repo_url: str | None = None
+    mode: str = "single"  # "single" or "multi"
 
 
-def _worker(run_id: str, task: str, repo_url: str | None = None) -> None:
+def _worker(run_id: str, task: str, repo_url: str | None, mode: str) -> None:
     def emit(event: dict) -> None:
         db.add_event(run_id, event)
 
@@ -33,12 +35,15 @@ def _worker(run_id: str, task: str, repo_url: str | None = None) -> None:
     status = "error"
     patch = ""
     try:
-        t0 = time.time()
-        name = create_sandbox(repo_url=repo_url)
-        emit({"type": "sandbox_ready", "seconds": round(time.time() - t0, 2)})
-        executor = SandboxExecutor(name)
-        run_agent(task, executor, LLMClient(), on_event=emit)
-        patch = executor.get_patch()
+        if mode == "multi":
+            patch = run_orchestrated(task, repo_url, emit)
+        else:
+            t0 = time.time()
+            name = create_sandbox(repo_url=repo_url)
+            emit({"type": "sandbox_ready", "seconds": round(time.time() - t0, 2)})
+            executor = SandboxExecutor(name)
+            run_agent(task, executor, LLMClient(), on_event=emit)
+            patch = executor.get_patch()
         emit({"type": "patch", "patch": patch})
         status = "done"
     except Exception as e:
@@ -53,7 +58,7 @@ def _worker(run_id: str, task: str, repo_url: str | None = None) -> None:
 def create_run(req: RunRequest):
     run_id = uuid.uuid4().hex[:8]
     db.create_run(run_id, req.task)
-    POOL.submit(_worker, run_id, req.task, req.repo_url)
+    POOL.submit(_worker, run_id, req.task, req.repo_url, req.mode)
     return {"run_id": run_id}
 
 
