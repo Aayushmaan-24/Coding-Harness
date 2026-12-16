@@ -47,12 +47,13 @@ def create_run(run_id: str, task: str) -> None:
 
 
 def add_event(run_id: str, event: dict) -> None:
-    with _conn() as c:
-        c.execute(
-            """INSERT INTO events (run_id, seq, payload)
-               VALUES (?, (SELECT COALESCE(MAX(seq), -1) + 1 FROM events WHERE run_id = ?), ?)""",
-            (run_id, run_id, json.dumps(event)),
-        )
+    with _write_lock:
+        with _conn() as c:
+            c.execute(
+                """INSERT INTO events (run_id, seq, payload)
+                   VALUES (?, (SELECT COALESCE(MAX(seq), -1) + 1 FROM events WHERE run_id = ?), ?)""",
+                (run_id, run_id, json.dumps(event)),
+            )
 
 
 def get_events(run_id: str, from_seq: int = 0) -> list[tuple[int, dict]]:
