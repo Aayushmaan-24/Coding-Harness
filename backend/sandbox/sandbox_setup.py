@@ -5,6 +5,9 @@ from backend.sandbox.repo_cache import ensure_cached
 
 DEFAULT_IMAGE = "harness-sandbox:latest"
 
+# Keep Python/Node caches out of git, so they never end up in patches.
+EXCLUDES = r"printf '__pycache__/\n*.pyc\n.pytest_cache/\nnode_modules/\n' >> .git/info/exclude"
+
 
 def create_sandbox(image: str = DEFAULT_IMAGE, repo_url: str | None = None) -> str:
     """Start an isolated container with a git baseline. Returns its name."""
@@ -21,9 +24,9 @@ def create_sandbox(image: str = DEFAULT_IMAGE, repo_url: str | None = None) -> s
         raise RuntimeError(f"docker run failed: {result.stderr}")
 
     if repo_url:
-        setup = "git -c safe.directory='*' clone -q /cache/repo.git /workspace"
+        setup = "git -c safe.directory='*' clone -q /cache/repo.git /workspace && " + EXCLUDES
     else:
-        setup = "git init -q && git commit -q --allow-empty -m base"
+        setup = "git init -q && git commit -q --allow-empty -m base && " + EXCLUDES
     r = subprocess.run(["docker", "exec", "-w", "/workspace", name, "bash", "-c", setup],
                        capture_output=True, text=True)
     if r.returncode != 0:

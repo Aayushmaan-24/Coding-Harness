@@ -1,0 +1,4 @@
+Cloud-Native AI Coding Agent Harness | Python, FastAPI, Docker, React, SQLite | GitHub
+Reduced warm sandbox startup to ~0.2 s by building a prebuilt Docker image and a repository cache for isolated agent sandboxes.
+Ran 4+ coding agents in parallel and merged their work into a single reviewable git patch by designing a multi-agent orchestrator with patch merging and a verifier agent.
+Gave users live visibility into every agent step, from planning to test runs, by building a FastAPI/SQLite backend that streams agent traces over SSE to a React UI.

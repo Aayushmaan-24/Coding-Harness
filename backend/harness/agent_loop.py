@@ -1,4 +1,3 @@
-import json
 from backend.harness.llm_client import LLMClient
 from backend.harness.tools import TOOLS
 from backend.harness.execute_tools import execute_tool

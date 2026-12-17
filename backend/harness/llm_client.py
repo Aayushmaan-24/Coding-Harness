@@ -1,6 +1,8 @@
 import os
-from openai import OpenAI
+from openai import OpenAI, RateLimitError, BadRequestError
 from dotenv import load_dotenv
+import re
+import time
 
 load_dotenv()
 
@@ -28,12 +30,21 @@ class LLMClient:
         self.model = os.getenv(cfg['model_env'])
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None):
-        """One LLM call. Returns the assistant message (text and/or tool_calls)."""
-        kwargs = {
-            "model" : self.model,
-            "messages" : messages
-        }
+        """One LLM call. Waits out rate limits and retries malformed generations."""
+        kwargs = {"model": self.model, "messages": messages}
         if tools:
-            kwargs['tools'] = tools
-        response = self.client.chat.completions.create(**kwargs)
-        return response.choices[0].message
+            kwargs["tools"] = tools
+        for attempt in range(8):
+            try:
+                resp = self.client.chat.completions.create(**kwargs)
+                return resp.choices[0].message
+            except RateLimitError as e:
+                m = re.search(r"try again in ([\d.]+)s", str(e))
+                wait = float(m.group(1)) + 1 if m else 5 * (attempt + 1)
+                time.sleep(min(wait, 30))
+            except BadRequestError as e:
+                # The model produced a malformed tool call; sampling is random, so retry.
+                if "Parsing failed" in str(e) and attempt < 3:
+                    continue
+                raise
+        raise RuntimeError("Rate limit: gave up after 8 retries")
